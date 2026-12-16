@@ -4,6 +4,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { run } from '../src/cli.js';
+import { loadConfig } from '../src/config.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const siteDir = join(here, 'site');
@@ -82,7 +83,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((r) => server.listen(PORT, r));
 
 try {
-  await run({ project: join(here, 'demo-project.yaml') });
+  await run({ config: await loadConfig(join(here, 'demo-project.yaml')) });
 } finally {
   server.close();
 }

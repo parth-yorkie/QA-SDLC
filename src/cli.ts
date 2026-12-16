@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { loadConfig } from './config.js';
+import { loadConfig, configFromUrl, type ProjectConfig } from './config.js';
 import { capturePage } from './capture.js';
 import { checkPlaceholders } from './checkers/placeholders.js';
 import { checkImages } from './checkers/images.js';
@@ -13,10 +13,10 @@ import { SEVERITY_ORDER, type CheckResult, type Finding } from './types.js';
 
 const ID_PREFIX: Record<string, string> = { placeholders: 'LNK', content: 'CNT', images: 'IMG', tracking: 'TRK' };
 
-export async function run(options: { project: string; page?: string; headed?: boolean; outRoot?: string }) {
-  const config = await loadConfig(options.project);
+export async function run(options: { config: ProjectConfig; page?: string; headed?: boolean; outRoot?: string }) {
+  const config = options.config;
   const pages = options.page ? config.pages.filter((p) => p.name.toLowerCase() === options.page!.toLowerCase()) : config.pages;
-  if (!pages.length) throw new Error(`No page named "${options.page}" in ${options.project}`);
+  if (!pages.length) throw new Error(`No page named "${options.page}" in this project`);
 
   const startedAt = new Date();
   const stamp = startedAt.toISOString().replace(/[:T]/g, '-').slice(0, 16);
@@ -57,6 +57,9 @@ export async function run(options: { project: string; page?: string; headed?: bo
         screenshot: capture.screenshot,
         consoleErrors: capture.consoleErrors,
       });
+      // Artifacts for the Claude judgment skills to read (DOM, text, links, images, network).
+      const { screenshot, ...captureData } = capture;
+      await writeFile(join(pageDir, 'capture.json'), JSON.stringify(captureData, null, 2));
       await writeFile(join(pageDir, 'capture-network.json'), JSON.stringify(capture.network, null, 2));
     } catch (err) {
       const counts = countBySeverity([]);
@@ -96,15 +99,33 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({
     options: {
       project: { type: 'string', short: 'p' },
+      url: { type: 'string', short: 'u' },
+      name: { type: 'string' },
+      figma: { type: 'string' },
+      gtm: { type: 'string' },
+      ga4: { type: 'string' },
+      width: { type: 'string' },
       page: { type: 'string' },
       headed: { type: 'boolean', default: false },
     },
   });
-  if (!values.project) {
-    console.error('Usage: npm run qa -- --project projects/<client>.yaml [--page "Home"] [--headed]');
+  const usage =
+    'Usage:\n' +
+    '  npm run qa -- --project projects/<client>.yaml [--page "Home"] [--headed]\n' +
+    '  npm run qa -- --url https://site.com/ [--name Home] [--figma <url>] [--gtm GTM-XXX] [--ga4 G-XXX] [--width 1440]';
+  if (!values.project && !values.url) {
+    console.error(usage);
     process.exit(2);
   }
-  run({ project: values.project, page: values.page, headed: values.headed })
+
+  (async () =>
+    run({
+      config: values.project
+        ? await loadConfig(values.project)
+        : configFromUrl({ url: values.url!, name: values.name, figma: values.figma, gtm: values.gtm, ga4: values.ga4, width: values.width ? Number(values.width) : undefined }),
+      page: values.page,
+      headed: values.headed,
+    }))()
     .then((results) => process.exit(results.some((r) => r.verdict === 'FAIL') ? 1 : 0))
     .catch((err) => {
       console.error(err.message);

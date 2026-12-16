@@ -74,19 +74,26 @@ npx playwright install chromium   # one-time browser download
    npm run qa -- --project projects/acme.yaml
    ```
 
+   Or skip the file entirely and check a single URL:
+
+   ```bash
+   npm run qa -- --url https://staging.acme.com/ --name Home --gtm GTM-XXXXXXX --ga4 G-XXXXXXXXXX
+   ```
+
    Options:
 
    | Flag | What it does |
    |---|---|
-   | `--project <file>` | Path to the project YAML (required) |
-   | `--page "<name>"` | Check only one page by its `name` |
+   | `--project <file>` | Path to the project YAML |
+   | `--url <url>` | Check a single URL without a YAML file |
+   | `--name <name>` | Page name for the one-off `--url` run |
+   | `--gtm` / `--ga4` | Expected GTM / GA4 IDs for the `--url` run |
+   | `--figma <url>` | Figma URL to attach (used by the visual skill) |
+   | `--width <px>` | Viewport width (default 1440) |
+   | `--page "<name>"` | With `--project`, check only one page by its `name` |
    | `--headed` | Show the browser instead of running headless |
 
-   Example — check just the Home page with a visible browser:
-
-   ```bash
-   npm run qa -- --project projects/acme.yaml --page "Home" --headed
-   ```
+   (Provide either `--project` or `--url`.)
 
 ## What you get
 
@@ -95,6 +102,7 @@ Each run writes a timestamped folder under `qa-output/<project>/<timestamp>/`:
 - `report.md` — the readable report: verdict table, findings grouped by severity (each with the element, expected vs. actual, and a fix), and the tracking inventory.
 - `findings.json` — the same findings as structured data (for tickets or automation).
 - `<page>/desktop-full.png` — full-page screenshot.
+- `<page>/capture.json` — the captured DOM (HTML, text, links, images, dataLayer, console errors); used by the Claude skills.
 - `<page>/capture-network.json` — every network request the page made.
 
 The command exits with code `1` if any page is a **FAIL**, so it can gate a deploy in CI.
@@ -104,6 +112,21 @@ The command exits with code `1` if any page is a **FAIL**, so it can gate a depl
 - **FAIL** — any Critical issue, or 3+ High issues
 - **PASS WITH ISSUES** — some High or Medium issues
 - **PASS** — only Low issues, or none
+
+## Using it from Claude (no API key)
+
+The deterministic engine above checks facts. The judgment parts — matching Figma, verifying requirements, spelling and SEO/AEO/GEO — are done by **Claude itself** via a set of skills in `.claude/skills/`. Nothing calls an API, so **no `ANTHROPIC_API_KEY` is needed**: Claude runs the engine as a tool and reasons over the artifacts it captures.
+
+Load them in **Claude Code** or **Claude Desktop** (they read `.claude/skills/` in the repo), then just ask, e.g. _"QA this page: `<url>`, Figma `<url>`, here's the requirements doc."_
+
+| Skill | What Claude does |
+|---|---|
+| `wp-qa-audit` | Entry point. Runs the engine, reads the artifacts, delegates the judgment checks, and writes a merged `qa-review.md` with a verdict. |
+| `wp-qa-visual-figma` | Compares the page screenshot to the Figma frame (uses the Figma MCP for exact tokens when available). |
+| `wp-qa-requirements` | Turns the requirements doc into checks and verifies hidden content (tabs, accordions, hovers, modals) and CTAs. |
+| `wp-qa-content-seo` | Spelling, grammar, copy drift, meta/headings/structured data, and AEO/GEO readiness. |
+
+Invoke `wp-qa-audit` and it orchestrates the rest. Each skill also works on its own.
 
 ## Try it without a real site
 
@@ -130,6 +153,7 @@ src/
     tracking.ts       GTM / GA4 / consent / third-party inventory
 projects/             one YAML per client (example-client.yaml is the template)
 fixtures/             local buggy test page + demo runner
+.claude/skills/       Claude skills for the judgment checks (load these in Claude)
 ```
 
 ## Troubleshooting

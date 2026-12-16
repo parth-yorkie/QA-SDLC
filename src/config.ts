@@ -43,15 +43,14 @@ function toList(value: unknown): string[] {
   return (Array.isArray(value) ? value : [value]).map(String);
 }
 
-export async function loadConfig(path: string): Promise<ProjectConfig> {
-  const raw = parse(await readFile(path, 'utf8')) ?? {};
+export function normalizeConfig(raw: Record<string, any>, source = 'config'): ProjectConfig {
   const allowedFormats = toList(raw.images?.allowed_formats).map((f) => f.toLowerCase());
 
   if (!Array.isArray(raw.pages) || raw.pages.length === 0) {
-    throw new Error(`${path}: "pages" must list at least one { name, url }`);
+    throw new Error(`${source}: "pages" must list at least one { name, url }`);
   }
   for (const page of raw.pages) {
-    if (!page?.name || !page?.url) throw new Error(`${path}: every page needs "name" and "url"`);
+    if (!page?.name || !page?.url) throw new Error(`${source}: every page needs "name" and "url"`);
   }
 
   return {
@@ -72,4 +71,18 @@ export async function loadConfig(path: string): Promise<ProjectConfig> {
       forbidden_hosts: [...DEFAULT_FORBIDDEN_HOSTS, ...toList(raw.links?.forbidden_hosts)],
     },
   };
+}
+
+export async function loadConfig(path: string): Promise<ProjectConfig> {
+  return normalizeConfig(parse(await readFile(path, 'utf8')) ?? {}, path);
+}
+
+/** Build a one-page config from CLI flags, so a quick run needs no YAML file. */
+export function configFromUrl(opts: { url: string; name?: string; figma?: string; gtm?: string; ga4?: string; width?: number }): ProjectConfig {
+  return normalizeConfig({
+    project: opts.name ?? new URL(opts.url).hostname,
+    pages: [{ name: opts.name ?? 'Page', url: opts.url, figma: opts.figma }],
+    viewport: opts.width ? { width: opts.width } : undefined,
+    tracking: { gtm_id: opts.gtm, ga4_id: opts.ga4, consent_required: true },
+  });
 }
