@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Demo Agency — Buggy QA fixture</title>
+
+  <!-- BUG: wrong GTM container (config expects GTM-ABC1234), and no <noscript> fallback -->
+  <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-WRONG99');</script>
+
+  <!-- GA4 hard-coded with gtag.js -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-DEMO12345"></script>
+  <script>window.dataLayer = window.dataLayer || []; function gtag(){dataLayer.push(arguments);} gtag('js', new Date()); gtag('config', 'G-DEMO12345');</script>
+
+  <!-- BUG: legacy Universal Analytics still installed -->
+  <script>(function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){(i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)})(window,document,'script','https://www.google-analytics.com/analytics.js','ga'); ga('create', 'UA-12345678-1', 'auto'); ga('send', 'pageview');</script>
+
+  <!-- BUG: Meta Pixel fires before consent -->
+  <script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js'); fbq('init', '1234567890123'); fbq('track', 'PageView');</script>
+
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; color: #1d1d1f; }
+    header, section, footer { padding: 48px 64px; }
+    .hero { background: #f5f5f7; }
+    .btn { display: inline-block; padding: 14px 28px; background: #0071e3; color: #fff; border-radius: 8px; text-decoration: none; }
+    .stats { height: 240px; background-image: url('images/stats-bg.png'); background-size: cover; }
+    .tab-panel[hidden], .accordion-body[hidden] { display: none; }
+    img { max-width: 100%; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="images/logo.svg" alt="Demo Agency" width="160" height="40">
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>             <!-- BUG: #pricing doesn't exist -->
+      <a href="/sample-page/">About</a>          <!-- BUG: default WP page -->
+      <a href="https://example.com/contact">Contact</a> <!-- BUG: placeholder host -->
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>We build fast WordPress sites</h1>
+    <!-- BUG: PNG hero, heavy, lazy-loaded above the fold, no width/height -->
+    <img src="images/hero.png" alt="Team working on a website" loading="lazy">
+    <p>
+      <a href="#" class="btn btn-primary">Get started</a>           <!-- BUG: temporary CTA link -->
+      <a href="javascript:void(0)" class="btn">Book a demo</a>       <!-- BUG: temporary CTA link -->
+    </p>
+  </section>
+
+  <section id="features">
+    <h2>Features</h2>
+    <div role="tablist">
+      <a href="#" role="tab" aria-controls="tab-1">Design</a>        <!-- OK: real tab toggle -->
+      <a href="#" role="tab" aria-controls="tab-2">Develop</a>
+    </div>
+    <div id="tab-1" class="tab-panel">Pixel-perfect builds from Figma.</div>
+    <div id="tab-2" class="tab-panel" hidden>Clean, accessible code.</div>
+
+    <div class="accordion">
+      <button aria-controls="faq-1">What is included?</button>
+      <!-- BUG: filler text hidden inside a collapsed accordion -->
+      <div id="faq-1" class="accordion-body" hidden>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</div>
+    </div>
+  </section>
+
+  <section class="team">
+    <h2>Our team</h2>
+    <img src="images/team.jpg" width="600" height="400">                 <!-- BUG: JPEG + missing alt -->
+    <img src="images/served-as-webp.jpg" alt="Office" width="600" height="400"> <!-- OK: .jpg URL but server sends WebP -->
+    <img src="images/portfolio.webp" alt="IMG_1234" width="600" height="400">   <!-- BUG: non-descriptive alt -->
+    <img src="images/missing-photo.webp" alt="Award" width="300" height="200">  <!-- BUG: broken image -->
+  </section>
+
+  <section class="stats"></section>  <!-- BUG: PNG background image -->
+
+  <footer>
+    <p>Just another WordPress site</p>  <!-- BUG: default tagline -->
+    <a href="mailto:">Email us</a>       <!-- BUG: empty mailto -->
+    <a href="https://www.linkedin.com/company/demo-agency" target="_blank" rel="noopener">LinkedIn</a>
+  </footer>
+</body>
+</html>

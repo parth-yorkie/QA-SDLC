@@ -1,0 +1,113 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+import { loadConfig } from './config.js';
+import { capturePage } from './capture.js';
+import { checkPlaceholders } from './checkers/placeholders.js';
+import { checkImages } from './checkers/images.js';
+import { checkTracking } from './checkers/tracking.js';
+import { countBySeverity, renderMarkdown, verdictFor, type PageResult } from './report.js';
+import { SEVERITY_ORDER, type CheckResult, type Finding } from './types.js';
+
+const ID_PREFIX: Record<string, string> = { placeholders: 'LNK', content: 'CNT', images: 'IMG', tracking: 'TRK' };
+
+export async function run(options: { project: string; page?: string; headed?: boolean; outRoot?: string }) {
+  const config = await loadConfig(options.project);
+  const pages = options.page ? config.pages.filter((p) => p.name.toLowerCase() === options.page!.toLowerCase()) : config.pages;
+  if (!pages.length) throw new Error(`No page named "${options.page}" in ${options.project}`);
+
+  const startedAt = new Date();
+  const stamp = startedAt.toISOString().replace(/[:T]/g, '-').slice(0, 16);
+  const outDir = resolve(options.outRoot ?? 'qa-output', slug(config.project), stamp);
+  await mkdir(outDir, { recursive: true });
+
+  const browser = await chromium.launch({ headless: !options.headed });
+  const results: PageResult[] = [];
+
+  for (const page of pages) {
+    const pageDir = join(outDir, slug(page.name));
+    await mkdir(pageDir, { recursive: true });
+    console.log(`→ ${page.name}: ${page.url}`);
+    try {
+      const capture = await capturePage(browser, config, page, pageDir);
+      const checks: CheckResult[] = [checkPlaceholders(capture, config), checkImages(capture, config), checkTracking(capture, config)];
+
+      const counters: Record<string, number> = {};
+      const findings: Finding[] = checks
+        .flatMap((c) => c.findings)
+        .sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
+        .map((f) => {
+          const prefix = ID_PREFIX[f.checker] ?? 'GEN';
+          counters[prefix] = (counters[prefix] ?? 0) + 1;
+          return { id: `${prefix}-${String(counters[prefix]).padStart(3, '0')}`, ...f };
+        });
+
+      const counts = countBySeverity(findings);
+      const tracking = checks[2];
+      results.push({
+        name: page.name,
+        url: page.url,
+        verdict: verdictFor(counts),
+        counts,
+        findings,
+        trackers: tracking.trackers ?? [],
+        otherThirdPartyHosts: tracking.otherThirdPartyHosts ?? [],
+        screenshot: capture.screenshot,
+        consoleErrors: capture.consoleErrors,
+      });
+      await writeFile(join(pageDir, 'capture-network.json'), JSON.stringify(capture.network, null, 2));
+    } catch (err) {
+      const counts = countBySeverity([]);
+      counts.critical = 1;
+      results.push({
+        name: page.name,
+        url: page.url,
+        verdict: 'FAIL',
+        counts,
+        findings: [],
+        trackers: [],
+        otherThirdPartyHosts: [],
+        screenshot: '',
+        consoleErrors: [],
+        error: (err as Error).message,
+      });
+    }
+  }
+  await browser.close();
+
+  await writeFile(join(outDir, 'findings.json'), JSON.stringify({ project: config.project, startedAt, results }, null, 2));
+  const reportPath = join(outDir, 'report.md');
+  await writeFile(reportPath, renderMarkdown(config.project, results, outDir, startedAt));
+
+  for (const r of results) {
+    console.log(`  ${r.verdict.padEnd(16)} ${r.name}  (critical ${r.counts.critical}, high ${r.counts.high}, medium ${r.counts.medium}, low ${r.counts.low})${r.error ? `  error: ${r.error}` : ''}`);
+  }
+  console.log(`\nReport: ${reportPath}`);
+  return results;
+}
+
+function slug(text: string) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'page';
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values } = parseArgs({
+    options: {
+      project: { type: 'string', short: 'p' },
+      page: { type: 'string' },
+      headed: { type: 'boolean', default: false },
+    },
+  });
+  if (!values.project) {
+    console.error('Usage: npm run qa -- --project projects/<client>.yaml [--page "Home"] [--headed]');
+    process.exit(2);
+  }
+  run({ project: values.project, page: values.page, headed: values.headed })
+    .then((results) => process.exit(results.some((r) => r.verdict === 'FAIL') ? 1 : 0))
+    .catch((err) => {
+      console.error(err.message);
+      process.exit(2);
+    });
+}

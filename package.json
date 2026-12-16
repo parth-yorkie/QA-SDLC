@@ -1,0 +1,24 @@
+{
+  "name": "wp-qa-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI QA agent for WordPress pages: placeholder links, image formats, GTM/GA4 and third-party tracking.",
+  "type": "module",
+  "scripts": {
+    "qa": "tsx src/cli.ts",
+    "demo": "tsx fixtures/demo.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright": "^1.66.0",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}

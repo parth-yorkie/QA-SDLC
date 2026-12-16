@@ -1,0 +1,11 @@
+project: Demo fixture
+pages:
+  - name: Buggy home page
+    url: http://localhost:4173/
+tracking:
+  gtm_id: GTM-ABC1234
+  ga4_id: G-DEMO12345
+  consent_required: true
+images:
+  allowed_formats: [webp, avif, svg]
+  max_kb: 200

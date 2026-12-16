@@ -1,0 +1,32 @@
+# Copy this file per client project:  cp projects/example-client.yaml projects/acme.yaml
+# Run it:                              npm run qa -- --project projects/acme.yaml
+
+project: Acme Corp
+
+pages:
+  - name: Home
+    url: https://staging.acme.com/
+    figma: https://www.figma.com/design/XXXX/Acme?node-id=1-2   # used by the visual checker (next phase)
+  - name: Pricing
+    url: https://staging.acme.com/pricing/
+
+# Staging behind HTTP basic auth? Put the password in an env var, never in this file:
+#   export ACME_STAGING_PASS='...'
+# auth:
+#   username: acme
+#   password_env: ACME_STAGING_PASS
+
+viewport: { width: 1440, height: 900 }
+
+tracking:
+  gtm_id: GTM-XXXXXXX        # the container the client expects (list allowed: [GTM-A, GTM-B])
+  ga4_id: G-XXXXXXXXXX       # the GA4 measurement ID
+  consent_required: true     # EU/UK/CA visitors: flag marketing tags that fire before consent
+
+images:
+  allowed_formats: [webp, avif, svg]
+  max_kb: 200
+
+links:
+  # Hosts that must never appear in links on the live site (localhost, example.com, etc. are always included)
+  forbidden_hosts: [staging.acme.com, acme.wpengine.com]
