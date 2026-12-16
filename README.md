@@ -1,1 +1,139 @@
-# QA-SDLC
+# QA-SDLC — AI QA agent for WordPress pages
+
+An automated QA agent that opens a WordPress page in a real browser and checks it for common launch bugs. It gives each page a **PASS**, **PASS WITH ISSUES**, or **FAIL** verdict plus a detailed report.
+
+Current checks (Phase 2 — the deterministic, fact-based ones):
+
+- **Placeholder links** — `#`, `javascript:void(0)`, empty `mailto:`/`tel:`, in-page anchors pointing at missing sections, links to `example.com`/`localhost`/your staging domains, and WordPress default pages like `/sample-page/`.
+- **Placeholder content** — Lorem ipsum, "Just another WordPress site", TBD/TODO markers, unfilled template tokens. Includes text hidden inside tabs, accordions and modals.
+- **Images** — anything not WebP/AVIF/SVG (detected from the `Content-Type` the server actually sends, not the file extension), broken images, oversized files, images much larger than displayed, missing/weak `alt` text, missing `width`/`height`, and above-the-fold images that are lazy-loaded.
+- **GTM / GA4 / tracking** — wrong or missing GTM container, containers that fail to load, GA4 not sending or sending duplicate page views, leftover Universal Analytics, missing Consent Mode, tags firing before consent, and a full inventory of ~30 third-party services (Meta, LinkedIn, Clarity, Hotjar, HubSpot, …) with their IDs.
+
+> See `QA-Agent-AI-SDLC-Plan.md` for the full roadmap, including the visual (Figma), responsiveness, broken-link, SEO/AEO/GEO, spelling and accessibility checks coming in later phases.
+
+## Requirements
+
+- Node.js 20+ (tested on v22)
+- The checks run headless Chromium via Playwright.
+
+## Setup
+
+```bash
+npm install
+npx playwright install chromium   # one-time browser download
+```
+
+## Run it on a site
+
+1. **Create a project file.** Copy the example and edit it:
+
+   ```bash
+   cp projects/example-client.yaml projects/acme.yaml
+   ```
+
+2. **Fill in the details** — page URLs, the GTM/GA4 IDs the client expects, and your staging domains:
+
+   ```yaml
+   project: Acme Corp
+
+   pages:
+     - name: Home
+       url: https://staging.acme.com/
+     - name: Pricing
+       url: https://staging.acme.com/pricing/
+
+   viewport: { width: 1440, height: 900 }
+
+   tracking:
+     gtm_id: GTM-XXXXXXX        # container the client expects; list several as [GTM-A, GTM-B]
+     ga4_id: G-XXXXXXXXXX       # GA4 measurement ID
+     consent_required: true     # flag marketing tags that fire before cookie consent
+
+   images:
+     allowed_formats: [webp, avif, svg]
+     max_kb: 200
+
+   links:
+     forbidden_hosts: [staging.acme.com, acme.wpengine.com]
+   ```
+
+   Staging behind HTTP basic auth? Put the password in an env var (never in the file):
+
+   ```yaml
+   auth:
+     username: acme
+     password_env: ACME_STAGING_PASS
+   ```
+   ```bash
+   export ACME_STAGING_PASS='...'
+   ```
+
+3. **Run the agent:**
+
+   ```bash
+   npm run qa -- --project projects/acme.yaml
+   ```
+
+   Options:
+
+   | Flag | What it does |
+   |---|---|
+   | `--project <file>` | Path to the project YAML (required) |
+   | `--page "<name>"` | Check only one page by its `name` |
+   | `--headed` | Show the browser instead of running headless |
+
+   Example — check just the Home page with a visible browser:
+
+   ```bash
+   npm run qa -- --project projects/acme.yaml --page "Home" --headed
+   ```
+
+## What you get
+
+Each run writes a timestamped folder under `qa-output/<project>/<timestamp>/`:
+
+- `report.md` — the readable report: verdict table, findings grouped by severity (each with the element, expected vs. actual, and a fix), and the tracking inventory.
+- `findings.json` — the same findings as structured data (for tickets or automation).
+- `<page>/desktop-full.png` — full-page screenshot.
+- `<page>/capture-network.json` — every network request the page made.
+
+The command exits with code `1` if any page is a **FAIL**, so it can gate a deploy in CI.
+
+### Verdict rules
+
+- **FAIL** — any Critical issue, or 3+ High issues
+- **PASS WITH ISSUES** — some High or Medium issues
+- **PASS** — only Low issues, or none
+
+## Try it without a real site
+
+A demo runs all checks against a local test page seeded with ~24 deliberate bugs:
+
+```bash
+npm run demo
+```
+
+It starts a local server, generates the fixture images, runs the agent, and writes a report under `qa-output/demo-fixture/`. Good for seeing the output format and for sanity-checking changes to the checkers.
+
+## Project layout
+
+```
+src/
+  cli.ts              entry point: runs checkers, builds the report
+  capture.ts          loads a page in Playwright, records DOM + network + screenshot
+  config.ts           loads and validates a project YAML
+  report.ts           verdict logic + Markdown report
+  types.ts            shared types
+  checkers/
+    placeholders.ts   placeholder links + content
+    images.ts         image format / weight / alt / loading
+    tracking.ts       GTM / GA4 / consent / third-party inventory
+projects/             one YAML per client (example-client.yaml is the template)
+fixtures/             local buggy test page + demo runner
+```
+
+## Troubleshooting
+
+- **`Executable doesn't exist …` / Playwright asks to install browsers** — run `npx playwright install chromium`.
+- **Tags show as "configured but not sending data"** — the agent does not click "Accept" on cookie banners yet, so tags gated behind consent won't fire during the run. Verify those manually or in GTM Preview.
+- **Only desktop is checked** — pages are loaded at the `viewport` width only (1440px by default). Responsive breakpoints are a later phase.
