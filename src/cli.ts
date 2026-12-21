@@ -8,10 +8,13 @@ import { capturePage } from './capture.js';
 import { checkPlaceholders } from './checkers/placeholders.js';
 import { checkImages } from './checkers/images.js';
 import { checkTracking } from './checkers/tracking.js';
+import { checkSeo } from './checkers/seo.js';
+import { checkResponsive } from './checkers/responsive.js';
+import { checkLinks } from './checkers/links.js';
 import { countBySeverity, renderMarkdown, verdictFor, type PageResult } from './report.js';
 import { SEVERITY_ORDER, type CheckResult, type Finding } from './types.js';
 
-const ID_PREFIX: Record<string, string> = { placeholders: 'LNK', content: 'CNT', images: 'IMG', tracking: 'TRK' };
+const ID_PREFIX: Record<string, string> = { placeholders: 'LNK', content: 'CNT', images: 'IMG', tracking: 'TRK', seo: 'SEO', responsive: 'RSP', links: 'URL' };
 
 export async function run(options: { config: ProjectConfig; page?: string; headed?: boolean; outRoot?: string }) {
   const config = options.config;
@@ -32,7 +35,14 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
     console.log(`→ ${page.name}: ${page.url}`);
     try {
       const capture = await capturePage(browser, config, page, pageDir);
-      const checks: CheckResult[] = [checkPlaceholders(capture, config), checkImages(capture, config), checkTracking(capture, config)];
+      const checks: CheckResult[] = [
+        checkPlaceholders(capture, config),
+        checkImages(capture, config),
+        checkTracking(capture, config),
+        checkSeo(capture, config),
+        checkResponsive(capture),
+        await checkLinks(capture, config),
+      ];
 
       const counters: Record<string, number> = {};
       const findings: Finding[] = checks
@@ -56,6 +66,7 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
         otherThirdPartyHosts: tracking.otherThirdPartyHosts ?? [],
         screenshot: capture.screenshot,
         consoleErrors: capture.consoleErrors,
+        responsiveSummary: capture.responsive.map((s) => `${s.width}px ${s.scrollWidth > s.innerWidth + 2 ? '⚠️ overflow' : 'ok'}`).join(', '),
       });
       // Artifacts for the Claude judgment skills to read (DOM, text, links, images, network).
       const { screenshot, ...captureData } = capture;

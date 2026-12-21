@@ -13,6 +13,7 @@ export interface PageResult {
   otherThirdPartyHosts: string[];
   screenshot: string;
   consoleErrors: string[];
+  responsiveSummary?: string;
   error?: string;
 }
 
@@ -33,7 +34,7 @@ const ICON: Record<Verdict, string> = { PASS: '✅', 'PASS WITH ISSUES': '⚠️
 export function renderMarkdown(project: string, results: PageResult[], outDir: string, startedAt: Date): string {
   const lines: string[] = [];
   lines.push(`# QA report — ${project}`, '');
-  lines.push(`Run: ${startedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC · Checks: placeholder links & content, images, GTM/GA4 & third-party tracking`, '');
+  lines.push(`Run: ${startedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC · Checks: placeholder links & content, broken links, images, responsiveness, SEO, GTM/GA4 & third-party tracking`, '');
   lines.push('| Page | Verdict | Critical | High | Medium | Low |', '|---|---|---|---|---|---|');
   for (const r of results) {
     lines.push(`| [${r.name}](${r.url}) | ${ICON[r.verdict]} ${r.verdict} | ${r.counts.critical} | ${r.counts.high} | ${r.counts.medium} | ${r.counts.low} |`);
@@ -47,6 +48,7 @@ export function renderMarkdown(project: string, results: PageResult[], outDir: s
       continue;
     }
     lines.push(`Screenshot: \`${relative(outDir, r.screenshot)}\``, '');
+    if (r.responsiveSummary) lines.push(`Responsive breakpoints tested: ${r.responsiveSummary}`, '');
 
     if (r.findings.length === 0) lines.push('No issues found by the automated checks.', '');
     for (const severity of SEVERITY_ORDER) {

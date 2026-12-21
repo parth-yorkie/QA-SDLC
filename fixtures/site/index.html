@@ -75,6 +75,14 @@
 
   <section class="stats"></section>  <!-- BUG: PNG background image -->
 
+  <section class="wide">
+    <h2>By the numbers</h2>
+    <!-- BUG: fixed 1200px block causes horizontal scroll on mobile/tablet -->
+    <div style="width:1200px; background:#eee; padding:16px;">This fixed-width block is 1200px wide and overflows small screens.</div>
+    <!-- BUG: tiny tap target + tiny text on mobile -->
+    <a href="#features" style="font-size:9px; padding:1px;">details</a>
+  </section>
+
   <footer>
     <p>Just another WordPress site</p>  <!-- BUG: default tagline -->
     <a href="mailto:">Email us</a>       <!-- BUG: empty mailto -->

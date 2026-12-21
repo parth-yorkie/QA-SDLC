@@ -23,7 +23,12 @@ export interface ProjectConfig {
   };
   links: {
     forbidden_hosts: string[];
+    check: boolean;
   };
+  responsive: {
+    breakpoints: number[];
+  };
+  environment: 'production' | 'staging';
 }
 
 const DEFAULT_FORBIDDEN_HOSTS = [
@@ -69,7 +74,14 @@ export function normalizeConfig(raw: Record<string, any>, source = 'config'): Pr
     },
     links: {
       forbidden_hosts: [...DEFAULT_FORBIDDEN_HOSTS, ...toList(raw.links?.forbidden_hosts)],
+      check: raw.links?.check !== false,
     },
+    responsive: {
+      breakpoints: toList(raw.responsive?.breakpoints).map(Number).filter((n) => n > 0).length
+        ? toList(raw.responsive?.breakpoints).map(Number).filter((n) => n > 0)
+        : [375, 768, 1440],
+    },
+    environment: raw.environment === 'production' ? 'production' : 'staging',
   };
 }
 

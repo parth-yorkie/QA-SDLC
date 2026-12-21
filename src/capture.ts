@@ -1,12 +1,14 @@
 import { join } from 'node:path';
-import type { Browser, Request } from 'playwright';
+import type { Browser, Page, Request } from 'playwright';
 import type { ProjectConfig, PageConfig } from './config.js';
-import type { ImageInfo, LinkInfo, NetworkEntry, PageCapture } from './types.js';
+import type { HeadingInfo, ImageInfo, LinkInfo, NetworkEntry, PageCapture, ResponsiveSnapshot, SeoData } from './types.js';
 
 interface DomSnapshot {
   text: string;
   links: LinkInfo[];
   images: ImageInfo[];
+  headings: HeadingInfo[];
+  seo: SeoData;
   elementIds: string[];
   inlineScripts: string[];
   noscriptHtml: string[];
@@ -76,19 +78,105 @@ export async function capturePage(
   await tab.screenshot({ path: screenshot, fullPage: true });
 
   const dom: DomSnapshot = await tab.evaluate(snapshotDom);
+  const html = await tab.content();
+  const responsive = await measureResponsive(tab, config.responsive.breakpoints);
+  // Restore the configured viewport after the responsive sweep.
+  await tab.setViewportSize(config.viewport);
+
   const capture: PageCapture = {
     name: page.name,
     url: page.url,
     finalUrl: tab.url(),
-    html: await tab.content(),
+    html,
     ...dom,
     network: [...entries.values()],
+    responsive,
+    viewport: config.viewport,
     screenshot,
     consoleErrors,
   };
 
   await context.close();
   return capture;
+}
+
+async function measureResponsive(tab: Page, breakpoints: number[]): Promise<ResponsiveSnapshot[]> {
+  const snapshots: ResponsiveSnapshot[] = [];
+  for (const width of breakpoints) {
+    await tab.setViewportSize({ width, height: 900 });
+    await tab.evaluate(() => new Promise((r) => setTimeout(r, 250)));
+    snapshots.push(await tab.evaluate(measureBreakpoint, width));
+  }
+  return snapshots;
+}
+
+function measureBreakpoint(width: number): ResponsiveSnapshot {
+  const cssPath = (el: Element): string => {
+    const parts: string[] = [];
+    let cur: Element | null = el;
+    while (cur && parts.length < 4) {
+      if (cur.id) {
+        parts.unshift('#' + CSS.escape(cur.id));
+        break;
+      }
+      let part = cur.tagName.toLowerCase();
+      const classes = [...cur.classList].filter((c) => !/^elementor-element-[a-f0-9]+$/.test(c)).slice(0, 2);
+      if (classes.length) part += '.' + classes.map((c) => CSS.escape(c)).join('.');
+      parts.unshift(part);
+      cur = cur.parentElement;
+    }
+    return parts.join(' > ');
+  };
+  const txt = (el: Element) => (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 50);
+  const innerWidth = window.innerWidth;
+  const tolerance = 2;
+
+  const overflowElements: ResponsiveSnapshot['overflowElements'] = [];
+  const smallTapTargets: ResponsiveSnapshot['smallTapTargets'] = [];
+  const tinyText: ResponsiveSnapshot['tinyText'] = [];
+  let tinyInputs = 0;
+  const seenOverflow = new Set<string>();
+
+  for (const el of Array.from(document.body.querySelectorAll('*'))) {
+    const style = getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden') continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) continue;
+
+    // Horizontal overflow: element extends past the viewport's right edge.
+    if (rect.right > innerWidth + tolerance && rect.left >= 0 && rect.width <= innerWidth + 300) {
+      const sel = cssPath(el);
+      if (!seenOverflow.has(sel)) {
+        seenOverflow.add(sel);
+        overflowElements.push({ selector: sel, right: Math.round(rect.right), tag: el.tagName.toLowerCase(), text: txt(el) });
+      }
+    }
+
+    // Small tap targets on narrow (mobile/tablet) viewports.
+    const isInteractive = el.matches('a[href], button, input, select, textarea, [role="button"], [onclick]');
+    if (width <= 768 && isInteractive && (rect.width < 44 || rect.height < 44) && rect.width > 0) {
+      smallTapTargets.push({ selector: cssPath(el), width: Math.round(rect.width), height: Math.round(rect.height), text: txt(el) });
+    }
+
+    // Tiny body text on narrow viewports.
+    if (width <= 768 && el.childElementCount === 0 && txt(el).length > 12) {
+      const fontSize = parseFloat(style.fontSize);
+      if (fontSize && fontSize < 12) tinyText.push({ selector: cssPath(el), fontSize: Math.round(fontSize * 10) / 10, text: txt(el) });
+    }
+
+    // Inputs below 16px cause iOS to zoom on focus.
+    if (width <= 768 && el.matches('input, select, textarea') && parseFloat(style.fontSize) < 16) tinyInputs++;
+  }
+
+  return {
+    width,
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth,
+    overflowElements: overflowElements.slice(0, 15),
+    smallTapTargets: smallTapTargets.slice(0, 20),
+    tinyText: tinyText.slice(0, 15),
+    tinyInputs,
+  };
 }
 
 async function scrollThrough(tab: import('playwright').Page) {
@@ -204,10 +292,61 @@ function snapshotDom(): DomSnapshot {
       })
     : null;
 
+  const headings: HeadingInfo[] = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => ({
+    level: Number(h.tagName[1]),
+    text: (h.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 120),
+  }));
+
+  const metaContent = (selector: string) => document.querySelector(selector)?.getAttribute('content')?.trim() ?? null;
+  const prefixed = (attr: 'property' | 'name', prefix: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const m of document.querySelectorAll(`meta[${attr}^="${prefix}"]`)) {
+      const key = m.getAttribute(attr)!;
+      const content = m.getAttribute('content')?.trim();
+      if (content) out[key] = content;
+    }
+    return out;
+  };
+
+  const jsonLd = [...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => {
+    const raw = (s.textContent ?? '').trim();
+    try {
+      const parsed = JSON.parse(raw);
+      const nodes = Array.isArray(parsed) ? parsed : parsed['@graph'] ?? [parsed];
+      const types = (Array.isArray(nodes) ? nodes : [nodes]).flatMap((n: any) => (n && n['@type'] ? [n['@type']].flat() : []));
+      return { raw: raw.slice(0, 2000), valid: true, types: types.map(String) };
+    } catch {
+      return { raw: raw.slice(0, 2000), valid: false, types: [] };
+    }
+  });
+
+  const title = document.querySelector('title')?.textContent?.trim() ?? null;
+  const metaDescription = metaContent('meta[name="description"]');
+  const seo: SeoData = {
+    title,
+    titleLength: title?.length ?? 0,
+    metaDescription,
+    metaDescriptionLength: metaDescription?.length ?? 0,
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? null,
+    robotsMeta: metaContent('meta[name="robots"]'),
+    viewportMeta: metaContent('meta[name="viewport"]'),
+    lang: document.documentElement.getAttribute('lang'),
+    charset: document.querySelector('meta[charset]')?.getAttribute('charset') ?? null,
+    h1Count: document.querySelectorAll('h1').length,
+    og: prefixed('property', 'og:'),
+    twitter: prefixed('name', 'twitter:'),
+    favicon: !!document.querySelector('link[rel~="icon"]'),
+    appleTouchIcon: !!document.querySelector('link[rel="apple-touch-icon"]'),
+    jsonLd,
+    hreflang: [...document.querySelectorAll('link[rel="alternate"][hreflang]')].map((l) => l.getAttribute('hreflang')!).filter(Boolean),
+  };
+
   return {
     text: (bodyClone.textContent ?? '').replace(/\s+/g, ' ').trim(),
     links,
     images,
+    headings,
+    seo,
     elementIds: [...document.querySelectorAll('[id]')].map((el) => el.id),
     inlineScripts: [...document.querySelectorAll('script:not([src])')].map((s) => (s.textContent ?? '').slice(0, 20_000)),
     noscriptHtml: [...document.querySelectorAll('noscript')].map((n) => n.textContent ?? ''),

@@ -6,7 +6,10 @@ Current checks (Phase 2 — the deterministic, fact-based ones):
 
 - **Placeholder links** — `#`, `javascript:void(0)`, empty `mailto:`/`tel:`, in-page anchors pointing at missing sections, links to `example.com`/`localhost`/your staging domains, and WordPress default pages like `/sample-page/`.
 - **Placeholder content** — Lorem ipsum, "Just another WordPress site", TBD/TODO markers, unfilled template tokens. Includes text hidden inside tabs, accordions and modals.
+- **Broken links / 404s** — crawls every real link over HTTP and flags 4xx/5xx, unreachable hosts, redirect loops, long redirect chains, and insecure `http://` links on an HTTPS page.
 - **Images** — anything not WebP/AVIF/SVG (detected from the `Content-Type` the server actually sends, not the file extension), broken images, oversized files, images much larger than displayed, missing/weak `alt` text, missing `width`/`height`, and above-the-fold images that are lazy-loaded.
+- **Responsiveness** — tests each breakpoint (default 375/768/1440) for horizontal scroll (with the element causing it), tap targets under 44×44px, text under 12px, and inputs under 16px (iOS zoom).
+- **Technical SEO** — title and meta-description length, exactly one H1, heading-order jumps, canonical, environment-aware `noindex` (required on staging, forbidden on production), viewport/lang/charset, Open Graph tags, favicon, and JSON-LD structured data (presence + valid JSON).
 - **GTM / GA4 / tracking** — wrong or missing GTM container, containers that fail to load, GA4 not sending or sending duplicate page views, leftover Universal Analytics, missing Consent Mode, tags firing before consent, and a full inventory of ~30 third-party services (Meta, LinkedIn, Clarity, Hotjar, HubSpot, …) with their IDs.
 
 > See `QA-Agent-AI-SDLC-Plan.md` for the full roadmap, including the visual (Figma), responsiveness, broken-link, SEO/AEO/GEO, spelling and accessibility checks coming in later phases.

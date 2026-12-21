@@ -51,6 +51,66 @@ export interface ImageInfo {
   complete: boolean;
 }
 
+export interface HeadingInfo {
+  level: number;
+  text: string;
+}
+
+export interface JsonLdBlock {
+  raw: string;
+  valid: boolean;
+  types: string[];
+}
+
+export interface SeoData {
+  title: string | null;
+  titleLength: number;
+  metaDescription: string | null;
+  metaDescriptionLength: number;
+  canonical: string | null;
+  robotsMeta: string | null;
+  viewportMeta: string | null;
+  lang: string | null;
+  charset: string | null;
+  h1Count: number;
+  og: Record<string, string>;
+  twitter: Record<string, string>;
+  favicon: boolean;
+  appleTouchIcon: boolean;
+  jsonLd: JsonLdBlock[];
+  hreflang: string[];
+}
+
+export interface OverflowElement {
+  selector: string;
+  right: number;
+  tag: string;
+  text: string;
+}
+
+export interface TapTarget {
+  selector: string;
+  width: number;
+  height: number;
+  text: string;
+}
+
+export interface TinyText {
+  selector: string;
+  fontSize: number;
+  text: string;
+}
+
+export interface ResponsiveSnapshot {
+  width: number;
+  scrollWidth: number;
+  innerWidth: number;
+  overflowElements: OverflowElement[];
+  smallTapTargets: TapTarget[];
+  tinyText: TinyText[];
+  tinyInputs: number;
+}
+
 export interface PageCapture {
   name: string;
   url: string;
@@ -59,11 +119,15 @@ export interface PageCapture {
   text: string;
   links: LinkInfo[];
   images: ImageInfo[];
+  headings: HeadingInfo[];
+  seo: SeoData;
   elementIds: string[];
   inlineScripts: string[];
   noscriptHtml: string[];
   dataLayer: unknown[] | null;
   network: NetworkEntry[];
+  responsive: ResponsiveSnapshot[];
+  viewport: { width: number; height: number };
   screenshot: string;
   consoleErrors: string[];
 }

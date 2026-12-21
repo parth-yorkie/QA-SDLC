@@ -18,6 +18,11 @@ pages:
 
 viewport: { width: 1440, height: 900 }
 
+environment: staging         # staging | production — controls the noindex rule (staging should be noindex, production must not be)
+
+responsive:
+  breakpoints: [375, 768, 1440]   # widths to test for overflow, tap targets and tiny text
+
 tracking:
   gtm_id: GTM-XXXXXXX        # the container the client expects (list allowed: [GTM-A, GTM-B])
   ga4_id: G-XXXXXXXXXX       # the GA4 measurement ID
@@ -28,5 +33,6 @@ images:
   max_kb: 200
 
 links:
+  check: true                # set false to skip the live HTTP broken-link crawl
   # Hosts that must never appear in links on the live site (localhost, example.com, etc. are always included)
   forbidden_hosts: [staging.acme.com, acme.wpengine.com]
