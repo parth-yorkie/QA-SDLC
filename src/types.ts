@@ -111,6 +111,28 @@ export interface ResponsiveSnapshot {
   tinyInputs: number;
 }
 
+export interface AxeViolation {
+  id: string;
+  impact: 'minor' | 'moderate' | 'serious' | 'critical' | null;
+  help: string;
+  helpUrl: string;
+  nodes: { target: string; html: string }[];
+}
+
+export interface PerfMetrics {
+  ttfb: number | null;
+  fcp: number | null;
+  lcp: number | null;
+  cls: number | null;
+  domInteractive: number | null;
+  load: number | null;
+  longTasks: number;
+  transferBytes: number;
+  requestCount: number;
+  renderBlockingScripts: number;
+  renderBlockingStyles: number;
+}
+
 export interface PageCapture {
   name: string;
   url: string;
@@ -127,6 +149,8 @@ export interface PageCapture {
   dataLayer: unknown[] | null;
   network: NetworkEntry[];
   responsive: ResponsiveSnapshot[];
+  axe: AxeViolation[];
+  perf: PerfMetrics;
   viewport: { width: number; height: number };
   screenshot: string;
   consoleErrors: string[];

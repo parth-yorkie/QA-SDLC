@@ -1,4 +1,5 @@
 import type { ProjectConfig } from '../config.js';
+import { isStagingDestination, isStagingUrl } from '../staging-url.js';
 import type { CheckResult, Finding, LinkInfo, PageCapture } from '../types.js';
 
 type NewFinding = Omit<Finding, 'id'>;
@@ -18,10 +19,11 @@ const PLACEHOLDER_TEXT: { pattern: RegExp; label: string; severity: NewFinding['
 export function checkPlaceholders(page: PageCapture, config: ProjectConfig): CheckResult {
   const findings: NewFinding[] = [];
   const pageHost = new URL(page.finalUrl).hostname;
+  const qaOnStaging = isStagingUrl(page.url) || isStagingUrl(page.finalUrl);
   const ids = new Set(page.elementIds);
 
   for (const link of page.links) {
-    const finding = classifyLink(link, ids, pageHost, config.links.forbidden_hosts);
+    const finding = classifyLink(link, ids, pageHost, config.links.forbidden_hosts, qaOnStaging);
     if (finding) findings.push(finding);
   }
 
@@ -44,7 +46,13 @@ export function checkPlaceholders(page: PageCapture, config: ProjectConfig): Che
   return { findings: groupDuplicateLinks(findings) };
 }
 
-function classifyLink(link: LinkInfo, ids: Set<string>, pageHost: string, forbiddenHosts: string[]): NewFinding | null {
+function classifyLink(
+  link: LinkInfo,
+  ids: Set<string>,
+  pageHost: string,
+  forbiddenHosts: string[],
+  qaOnStaging: boolean,
+): NewFinding | null {
   const href = link.href?.trim();
   if (href == null) return null;
 
@@ -97,6 +105,20 @@ function classifyLink(link: LinkInfo, ids: Set<string>, pageHost: string, forbid
     return null;
   }
   if (!/^https?:$/.test(url.protocol)) return null;
+
+  if (qaOnStaging && isStagingDestination(url)) return null;
+
+  if (!qaOnStaging && isStagingDestination(url)) {
+    return {
+      ...base,
+      severity: 'high',
+      title: `Link points to a staging / pre-production URL (${url.hostname})${hiddenNote}`,
+      expected: 'Production URL (no wpengine, wpenginepowered, staging, stg, or dev host)',
+      actual: link.resolved,
+      recommendation:
+        'Replace with the live production URL. Run a site-wide search-replace (e.g. WP-CLI `wp search-replace`) for the staging hostname so other pages and menus are not left pointing at pre-prod.',
+    };
+  }
 
   const badHost = forbiddenHosts.find((h) => url.hostname === h || url.hostname.endsWith('.' + h));
   if (badHost && url.hostname !== pageHost) {

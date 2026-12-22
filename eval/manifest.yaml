@@ -1,0 +1,25 @@
+# Eval cases: the "golden" pages the agent is measured against.
+# Run with:  npm run eval
+#
+# Each case runs the full engine and compares the findings to an answer-key file.
+# - fixture: true   → start the bundled buggy test server and audit it
+# - project: <path> → use a project YAML (viewport, expected GTM/GA4, etc.)
+# - url: <url>      → or just audit a single live URL
+# - expected: <path to the answer key in eval/expected/>
+#
+# Add your own real pages here as you label them (this is how you build the
+# dataset that makes the AI checks in Phase 3 trustworthy).
+
+cases:
+  - name: Demo fixture (self-test)
+    fixture: true
+    project: fixtures/demo-project.yaml
+    expected: eval/expected/demo-fixture.yaml
+    # AI-check findings from the Claude skills (wp-qa-content-seo, etc.), merged and scored
+    # alongside the engine findings. Regenerate by running the wp-qa-audit skill.
+    aiFindings: eval/ai-findings/demo-fixture.json
+
+  # - name: Acme — Home (staging)
+  #   project: projects/acme.yaml
+  #   page: Home
+  #   expected: eval/expected/acme-home.yaml

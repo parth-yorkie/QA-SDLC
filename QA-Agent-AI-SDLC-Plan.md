@@ -300,35 +300,40 @@ tolerances: { spacing_px: 2, width_px: 4, color_delta_e: 2 }
 - Set up the repo, TypeScript, Playwright, and the config file format.
 - **Exit criteria:** a script opens a staging URL at 3 breakpoints and saves screenshots plus a network log.
 
-### Phase 1: Requirements and the golden dataset (Week 1–2) ⭐ most important
+### Phase 1: Requirements and the golden dataset (Week 1–2) ⭐ most important — 🟡 HARNESS BUILT
 - Pick **5–10 past projects** where you know the bugs that were found (or deliberately add bugs to a test page: a `#` link, a PNG, a misspelling, wrong padding, a missing GTM tag).
 - Write down the **expected findings** for each. This is your **eval set**, the answer key that tells you whether the agent is actually good.
 - **Exit criteria:** an eval set with at least 50 known issues across the categories.
+- ✅ **Harness done:** `npm run eval` runs the engine against labeled pages and reports recall + false positives (`eval/manifest.yaml`, `eval/expected/*.yaml`, `src/eval.ts`). The bundled fixture case has **42 labeled bugs** and currently passes at **100% recall, 0 false positives**.
+- 🟡 **Still to do (your part):** add 5–10 **real** client pages with answer keys to reach the 50-issue target. The fixture alone proves the checkers work, but real pages are what prove it on real WordPress builds.
 
-### Phase 2: Deterministic checkers, the MVP (Week 2–4)
+### Phase 2: Deterministic checkers, the MVP (Week 2–4) ✅ BUILT
 Build the fact-based checks first. They're reliable, fast, and give immediate value:
-1. Placeholder `#` links and placeholder content
-2. Broken links and 404s
-3. Image format, size, and alt text
-4. GTM, GA4, and the third-party tracking inventory
-5. Technical SEO, OG tags, and schema
-6. Responsive overflow and tap targets
-7. Console errors and WP hygiene
-8. Accessibility (axe) and performance (Lighthouse)
-- Output: JSON findings plus a simple Markdown report.
-- **Exit criteria:** catches over 95% of the deterministic issues in the eval set with under 5% false positives.
+1. ✅ Placeholder `#` links and placeholder content
+2. ✅ Broken links and 404s (live HTTP crawl: 4xx/5xx, unreachable, redirect loops/chains, insecure http)
+3. ✅ Image format, size, and alt text
+4. ✅ GTM, GA4, and the third-party tracking inventory
+5. ✅ Technical SEO, OG tags, and schema (environment-aware noindex rule)
+6. ✅ Responsive overflow and tap targets (375/768/1440 by default)
+7. ✅ Runtime (JS console + failed resource requests) and WP hygiene (debug output, version disclosure, REST user enumeration, xmlrpc, readme)
+8. ✅ Accessibility (axe-core, WCAG 2.0/2.1 A & AA) and performance (Core Web Vitals measured in-session: LCP, CLS, TTFB, FCP, page weight, requests, render-blocking)
+- Output: JSON findings plus a Markdown report, a `capture.json` artifact, and a full-page screenshot.
+- **Exit criteria:** catches over 95% of the deterministic issues in the eval set with under 5% false positives. _(Pending Phase 1 eval set to measure against.)_
+- **Note on performance:** Core Web Vitals are measured directly in the Playwright session rather than via a separate Lighthouse Chrome. Lighthouse's lab score and "opportunities" can be added later if the official score is needed.
 
-### Phase 3: AI checkers (Week 4–7)
-1. **Requirement doc → test cases** (LLM extracts them, you review, Playwright runs them)
-2. **Figma comparison**: token compare first, then section pixel diff, then vision review
-3. **Spelling and grammar** with context, plus the copy-drift check against Figma
-4. **AEO/GEO content review**
+### Phase 3: AI checkers (Week 4–7) — 🟡 skills built + measurement wired
+1. **Requirement doc → test cases** (LLM extracts them, you review, Playwright runs them) — skill: `wp-qa-requirements`
+2. **Figma comparison**: token compare first, then section pixel diff, then vision review — skill: `wp-qa-visual-figma`
+3. **Spelling and grammar** with context, plus the copy-drift check against Figma — skill: `wp-qa-content-seo`
+4. **AEO/GEO content review** — skill: `wp-qa-content-seo`
 - Rule: every AI finding needs evidence, and anything with confidence below 0.7 goes into a "needs human review" bucket rather than the main findings.
-- **Exit criteria:** visual and functional recall of at least 80% and precision of at least 85% on the eval set.
+- ✅ **Measurement wired:** the skills emit `ai-findings.json` in the engine's `Finding` schema (see `.claude/skills/wp-qa-audit/ai-findings.schema.md`), and `npm run eval` merges them with the engine findings and scores recall/precision **identically**. The fixture case includes a spelling bug only the AI check catches, and passes at 100% recall via a sample `ai-findings.json`.
+- **Exit criteria:** visual and functional recall of at least 80% and precision of at least 85% on the eval set — now measurable; needs real labeled pages + real skill runs to confirm.
 
-### Phase 4: Orchestrator, verdict, and reporting (Week 7–8)
-- Orchestrator agent: reads the config, builds the test plan, runs the checkers in parallel, de-duplicates findings, applies severity gates, and writes the verdict.
-- HTML report with annotated screenshots and a regression diff against the previous run.
+### Phase 4: Orchestrator, verdict, and reporting (Week 7–8) — 🟡 partial
+- Orchestrator agent: reads the config, builds the test plan, runs the checkers in parallel, de-duplicates findings, applies severity gates, and writes the verdict. _(Claude skill `wp-qa-audit` covers the chat path.)_
+- ✅ **Regression diff:** each run compares findings with the previous run (or `--baseline`) and reports New / Fixed / Still open in `report.md` and `diff.json`.
+- HTML report with annotated screenshots.
 - **Exit criteria:** one command (`qa-agent run --project acme.yaml`) produces a full report in under 10 minutes per page.
 
 ### Phase 5: Integrate into your workflow (Week 8–10)

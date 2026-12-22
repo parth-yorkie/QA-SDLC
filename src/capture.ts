@@ -1,7 +1,8 @@
 import { join } from 'node:path';
 import type { Browser, Page, Request } from 'playwright';
+import { AxeBuilder } from '@axe-core/playwright';
 import type { ProjectConfig, PageConfig } from './config.js';
-import type { HeadingInfo, ImageInfo, LinkInfo, NetworkEntry, PageCapture, ResponsiveSnapshot, SeoData } from './types.js';
+import type { AxeViolation, HeadingInfo, ImageInfo, LinkInfo, NetworkEntry, PageCapture, PerfMetrics, ResponsiveSnapshot, SeoData } from './types.js';
 
 interface DomSnapshot {
   text: string;
@@ -79,8 +80,10 @@ export async function capturePage(
 
   const dom: DomSnapshot = await tab.evaluate(snapshotDom);
   const html = await tab.content();
+  const perf = await collectPerf(tab);
+  const axe = await runAxe(tab);
+  // Responsive sweep resizes the viewport, so do it last, then restore.
   const responsive = await measureResponsive(tab, config.responsive.breakpoints);
-  // Restore the configured viewport after the responsive sweep.
   await tab.setViewportSize(config.viewport);
 
   const capture: PageCapture = {
@@ -91,6 +94,8 @@ export async function capturePage(
     ...dom,
     network: [...entries.values()],
     responsive,
+    axe,
+    perf,
     viewport: config.viewport,
     screenshot,
     consoleErrors,
@@ -98,6 +103,95 @@ export async function capturePage(
 
   await context.close();
   return capture;
+}
+
+async function runAxe(tab: Page): Promise<AxeViolation[]> {
+  try {
+    const results = await new AxeBuilder({ page: tab }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    return results.violations.map((v) => ({
+      id: v.id,
+      impact: v.impact as AxeViolation['impact'],
+      help: v.help,
+      helpUrl: v.helpUrl,
+      nodes: v.nodes.slice(0, 8).map((n) => ({ target: n.target.join(' '), html: n.html.slice(0, 200) })),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function collectPerf(tab: Page): Promise<PerfMetrics> {
+  return tab.evaluate(async () => {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const paint = performance.getEntriesByName('first-contentful-paint')[0] as PerformanceEntry | undefined;
+
+    const lcp = await new Promise<number | null>((resolve) => {
+      let value: number | null = null;
+      try {
+        const obs = new PerformanceObserver((list) => {
+          const entries = list.getEntries();
+          const last = entries[entries.length - 1] as PerformanceEntry & { renderTime?: number; loadTime?: number };
+          if (last) value = Math.round(last.startTime);
+        });
+        obs.observe({ type: 'largest-contentful-paint', buffered: true });
+        setTimeout(() => {
+          obs.disconnect();
+          resolve(value);
+        }, 500);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    const cls = await new Promise<number | null>((resolve) => {
+      let total = 0;
+      try {
+        const obs = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) {
+            if (!entry.hadRecentInput) total += entry.value;
+          }
+        });
+        obs.observe({ type: 'layout-shift', buffered: true });
+        setTimeout(() => {
+          obs.disconnect();
+          resolve(Math.round(total * 1000) / 1000);
+        }, 500);
+      } catch {
+        resolve(null);
+      }
+    });
+
+    let longTasks = 0;
+    try {
+      const entries = performance.getEntriesByType('longtask');
+      longTasks = entries.length;
+    } catch {
+      /* longtask not supported */
+    }
+
+    const resources = performance.getEntriesByType('resource') as PerformanceResourceTiming[];
+    const transferBytes = resources.reduce((sum, r) => sum + (r.transferSize || 0), 0) + (nav?.transferSize || 0);
+
+    const inHead = (el: Element) => el.closest('head') !== null;
+    const renderBlockingScripts = [...document.querySelectorAll('head script[src]')].filter(
+      (s) => inHead(s) && !s.hasAttribute('async') && !s.hasAttribute('defer') && (s.getAttribute('type') ?? '').toLowerCase() !== 'module',
+    ).length;
+    const renderBlockingStyles = document.querySelectorAll('head link[rel="stylesheet"]:not([media="print"])').length;
+
+    return {
+      ttfb: nav ? Math.round(nav.responseStart) : null,
+      fcp: paint ? Math.round(paint.startTime) : null,
+      lcp,
+      cls,
+      domInteractive: nav ? Math.round(nav.domInteractive) : null,
+      load: nav ? Math.round(nav.loadEventEnd) : null,
+      longTasks,
+      transferBytes,
+      requestCount: resources.length,
+      renderBlockingScripts,
+      renderBlockingStyles,
+    };
+  });
 }
 
 async function measureResponsive(tab: Page, breakpoints: number[]): Promise<ResponsiveSnapshot[]> {

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { parse } from 'yaml';
+import { isStagingUrl } from './staging-url.js';
 
 export interface PageConfig {
   name: string;
@@ -96,5 +97,6 @@ export function configFromUrl(opts: { url: string; name?: string; figma?: string
     pages: [{ name: opts.name ?? 'Page', url: opts.url, figma: opts.figma }],
     viewport: opts.width ? { width: opts.width } : undefined,
     tracking: { gtm_id: opts.gtm, ga4_id: opts.ga4, consent_required: true },
+    environment: isStagingUrl(opts.url) ? 'staging' : 'production',
   });
 }

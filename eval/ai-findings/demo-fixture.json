@@ -1,0 +1,19 @@
+{
+  "generatedAt": "2026-12-21T12:00:00Z",
+  "page": "Buggy home page",
+  "url": "http://localhost:4173/",
+  "note": "Sample AI-check output (as if Claude ran the wp-qa-content-seo skill). Regenerate by running the audit skill; the eval merges this with the engine findings.",
+  "findings": [
+    {
+      "id": "SPL-001",
+      "checker": "spelling",
+      "title": "Spelling: \"garantee\" should be \"guarantee\"; \"accessibile\" should be \"accessible\"",
+      "severity": "medium",
+      "location": { "selector": "#features p" },
+      "actual": "We garantee accessibile, high-performance WordPress builds.",
+      "expected": "guarantee / accessible",
+      "evidence": ["#features p"],
+      "recommendation": "Fix the spelling: \"garantee\" → \"guarantee\" and \"accessibile\" → \"accessible\"."
+    }
+  ]
+}

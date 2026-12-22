@@ -1,5 +1,6 @@
 import { relative } from 'node:path';
 import { SEVERITY_ORDER, type Finding, type Severity, type TrackerHit } from './types.js';
+import type { RunDiff } from './diff.js';
 
 export type Verdict = 'PASS' | 'PASS WITH ISSUES' | 'FAIL';
 
@@ -14,6 +15,7 @@ export interface PageResult {
   screenshot: string;
   consoleErrors: string[];
   responsiveSummary?: string;
+  perfSummary?: string;
   error?: string;
 }
 
@@ -31,7 +33,7 @@ export function verdictFor(counts: Record<Severity, number>): Verdict {
 
 const ICON: Record<Verdict, string> = { PASS: '✅', 'PASS WITH ISSUES': '⚠️', FAIL: '❌' };
 
-export function renderMarkdown(project: string, results: PageResult[], outDir: string, startedAt: Date): string {
+export function renderMarkdown(project: string, results: PageResult[], outDir: string, startedAt: Date, diff?: RunDiff | null): string {
   const lines: string[] = [];
   lines.push(`# QA report — ${project}`, '');
   lines.push(`Run: ${startedAt.toISOString().replace('T', ' ').slice(0, 16)} UTC · Checks: placeholder links & content, broken links, images, responsiveness, SEO, GTM/GA4 & third-party tracking`, '');
@@ -41,6 +43,8 @@ export function renderMarkdown(project: string, results: PageResult[], outDir: s
   }
   lines.push('', 'Verdict rules: **FAIL** = any Critical or 3+ High · **PASS WITH ISSUES** = some High or Medium · **PASS** = Low/none.', '');
 
+  lines.push(...renderDiffSection(diff));
+
   for (const r of results) {
     lines.push('---', '', `## ${r.name} — ${ICON[r.verdict]} ${r.verdict}`, '', `URL: ${r.url}`, '');
     if (r.error) {
@@ -49,6 +53,7 @@ export function renderMarkdown(project: string, results: PageResult[], outDir: s
     }
     lines.push(`Screenshot: \`${relative(outDir, r.screenshot)}\``, '');
     if (r.responsiveSummary) lines.push(`Responsive breakpoints tested: ${r.responsiveSummary}`, '');
+    if (r.perfSummary) lines.push(`Core Web Vitals: ${r.perfSummary}`, '');
 
     if (r.findings.length === 0) lines.push('No issues found by the automated checks.', '');
     for (const severity of SEVERITY_ORDER) {
@@ -84,4 +89,38 @@ export function renderMarkdown(project: string, results: PageResult[], outDir: s
     lines.push('');
   }
   return lines.join('\n');
+}
+
+function renderDiffSection(diff?: RunDiff | null): string[] {
+  const lines: string[] = [];
+  if (diff === undefined) return lines;
+  if (diff === null) {
+    lines.push('## Change since last run', '', 'No previous run to compare. This is the first report for this project.', '');
+    return lines;
+  }
+
+  const when = String(diff.baselineStartedAt).replace('T', ' ').slice(0, 16);
+  lines.push('## Change since last run', '');
+  lines.push(`Compared with the run from ${when} UTC.`, '');
+  lines.push('| New | Fixed | Still open |', '|---|---|---|');
+  lines.push(`| ${diff.added} | ${diff.fixed} | ${diff.unchanged} |`, '');
+
+  for (const page of diff.pages) {
+    if (page.added.length === 0 && page.fixed.length === 0) continue;
+    lines.push(`### ${page.page}`, '');
+    if (page.fixed.length) {
+      lines.push(`**Fixed (${page.fixed.length})**`, '');
+      for (const f of page.fixed) lines.push(`- ${f.id} · ${f.title}`);
+      lines.push('');
+    }
+    if (page.added.length) {
+      lines.push(`**New (${page.added.length})**`, '');
+      for (const f of page.added) lines.push(`- ${f.id} · ${f.title}`);
+      lines.push('');
+    }
+  }
+  if (diff.added === 0 && diff.fixed === 0) {
+    lines.push('No change: every finding from the previous run is still open, and nothing new appeared.', '');
+  }
+  return lines;
 }

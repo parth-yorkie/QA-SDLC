@@ -1,0 +1,80 @@
+# Answer key for the buggy fixture page.
+# Each `expect` is a bug we planted and the agent MUST catch (drives recall).
+#   checker = the finding ID prefix (LNK, CNT, URL, IMG, RSP, SEO, A11Y, PERF, RUN, WP, TRK)
+#   match   = case-insensitive regex tested against the finding title
+# `allow` lists findings that are legitimate but not core planted bugs, so they
+# don't count as false positives (e.g. live external links that may change).
+
+minRecall: 0.95
+
+expect:
+  # --- Tracking (GTM / GA4 / consent) ---
+  - { checker: TRK, match: "Expected GTM container .* is missing" }
+  - { checker: TRK, match: "failed to load" }
+  - { checker: TRK, match: "Unexpected GTM container" }
+  - { checker: TRK, match: "Google Analytics 4 fired before" }
+  - { checker: TRK, match: "Universal Analytics .* fired before" }
+  - { checker: TRK, match: "Meta .*Pixel fired before" }
+  - { checker: TRK, match: "Universal Analytics is still installed" }
+  - { checker: TRK, match: "Consent Mode v2 default" }
+  - { checker: TRK, match: "noscript.* iframe is missing" }
+
+  # --- Placeholder / temporary links ---
+  - { checker: LNK, match: "non-production host" }
+  - { checker: LNK, match: "staging / pre-production URL" }
+  - { checker: LNK, match: 'Temporary link "#"' }
+  - { checker: LNK, match: 'Temporary link "javascript' }
+  - { checker: LNK, match: "Empty mailto" }
+  - { checker: LNK, match: 'anchor "#pricing"' }
+  - { checker: LNK, match: "default WordPress page" }
+
+  # --- Placeholder content ---
+  - { checker: CNT, match: "Lorem ipsum" }
+  - { checker: CNT, match: "Default WordPress tagline" }
+
+  # --- Images ---
+  - { checker: IMG, match: "too heavy" }
+  - { checker: IMG, match: "Broken image" }
+  - { checker: IMG, match: "PNG, not WebP: hero" }
+  - { checker: IMG, match: "JPEG, not WebP: team" }
+  - { checker: IMG, match: "no alt attribute" }
+  - { checker: IMG, match: "PNG, not WebP: stats" }
+  - { checker: IMG, match: "missing width/height" }
+  - { checker: IMG, match: "Above-the-fold image is lazy" }
+  - { checker: IMG, match: "Alt text is not descriptive" }
+
+  # --- Responsiveness ---
+  - { checker: RSP, match: "Horizontal scrolling at 375" }
+  - { checker: RSP, match: "Horizontal scrolling at 768" }
+  - { checker: RSP, match: "tap target.* smaller than 44" }
+  - { checker: RSP, match: "form input.* under 16px" }
+
+  # --- Technical SEO ---
+  - { checker: SEO, match: "Missing meta description" }
+  - { checker: SEO, match: "Staging page is indexable" }
+  - { checker: SEO, match: "Missing Open Graph" }
+  - { checker: SEO, match: "No canonical URL" }
+  - { checker: SEO, match: "No favicon" }
+  - { checker: SEO, match: "No structured data" }
+
+  # --- Accessibility ---
+  - { checker: A11Y, match: "alternative text" }
+
+  # --- Performance ---
+  - { checker: PERF, match: "Cumulative Layout Shift" }
+  - { checker: PERF, match: "Page is .*heavy" }
+
+  # --- Runtime ---
+  - { checker: RUN, match: "script failed to load" }
+
+  # --- WordPress hygiene ---
+  - { checker: WP, match: "PHP Notice output" }
+  - { checker: WP, match: "version disclosed via generator" }
+
+  # --- AI checks (merged from ai-findings.json produced by the Claude skills) ---
+  - { checker: SPL, match: "garantee|spelling" }
+
+allow:
+  # Live external URLs; status can change or hosting may block the runner.
+  - 'Broken link .*LinkedIn'
+  - 'Broken link .*Legacy'
