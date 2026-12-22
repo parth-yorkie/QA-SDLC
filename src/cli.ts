@@ -16,6 +16,7 @@ import { checkPerformance } from './checkers/performance.js';
 import { checkRuntime } from './checkers/runtime.js';
 import { checkWpHygiene } from './checkers/wphygiene.js';
 import { countBySeverity, renderMarkdown, verdictFor, type PageResult } from './report.js';
+import { buildReviewHtml } from './review-html.js';
 import { diffRuns, findPreviousRun, loadRun, type RunDiff } from './diff.js';
 import { SEVERITY_ORDER, type CheckResult, type Finding } from './types.js';
 
@@ -121,6 +122,8 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
   const reportPath = join(outDir, 'report.md');
   await writeFile(reportPath, renderMarkdown(config.project, results, outDir, startedAt, diff ?? null));
 
+  const html = await buildReviewHtml(outDir);
+
   for (const r of results) {
     console.log(`  ${r.verdict.padEnd(16)} ${r.name}  (critical ${r.counts.critical}, high ${r.counts.high}, medium ${r.counts.medium}, low ${r.counts.low})${r.error ? `  error: ${r.error}` : ''}`);
   }
@@ -130,6 +133,8 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
     console.log('  vs last run: first run for this project (nothing to compare)');
   }
   console.log(`\nReport: ${reportPath}`);
+  console.log(`Share:  ${html.reportPath}`);
+  console.log(`        ${html.qaReviewPath}`);
   return results;
 }
 

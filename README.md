@@ -107,7 +107,8 @@ npx playwright install chromium   # one-time browser download
 
 Each run writes a timestamped folder under `qa-output/<project>/<timestamp>/`:
 
-- `report.md` — the readable report: verdict table, **change since last run** (new / fixed / still open), findings grouped by severity, and the tracking inventory.
+- `report.md` / **`report.html`** — automated findings (HTML is styled for sharing; open in a browser).
+- **`qa-review.html`** — same layout, merges `ai-findings.json` when present (`npm run review-html -- <folder>` after Claude adds AI findings).
 - `findings.json` — the same findings as structured data (for tickets or automation).
 - `diff.json` — the regression diff against the previous run (or `--baseline`).
 - `<page>/desktop-full.png` — full-page screenshot.
@@ -131,6 +132,20 @@ Findings are matched by a stable fingerprint (checker + title + element/URL), so
 - **FAIL** — any Critical issue, or 3+ High issues
 - **PASS WITH ISSUES** — some High or Medium issues
 - **PASS** — only Low issues, or none
+
+## Portable skill (Claude, Cursor, any agent)
+
+**One skill file** — copy `skills/wp-qa/` to your agent’s skills folder. See [skills/wp-qa/INSTALL.md](skills/wp-qa/INSTALL.md).
+
+```bash
+cp -R skills/wp-qa ~/.claude/skills/wp-qa    # Claude Code
+cp -R skills/wp-qa ~/.cursor/skills/wp-qa   # Cursor (user skills)
+```
+
+Prompt: *Run **wp-qa** on `https://…`*.
+
+- **Full mode:** agent runs `wp-qa --url …` (after `npm link` in this repo — once per machine).
+- **Lite mode:** skill + browser/Figma only; no repo required (less accurate for GTM/links).
 
 ## Using it from Claude (no API key)
 
