@@ -9,7 +9,7 @@ Current checks (Phase 2 — the deterministic, fact-based ones):
 - **Broken links / 404s** — crawls every real link over HTTP and flags 4xx/5xx, unreachable hosts, redirect loops, long redirect chains, and insecure `http://` links on an HTTPS page.
 - **Images** — anything not WebP/AVIF/SVG (detected from the `Content-Type` the server actually sends, not the file extension), broken images, oversized files, images much larger than displayed, missing/weak `alt` text, missing `width`/`height`, and above-the-fold images that are lazy-loaded.
 - **Responsiveness** — tests each breakpoint (default 375/768/1440) for horizontal scroll (with the element causing it), tap targets under 44×44px, text under 12px, and inputs under 16px (iOS zoom).
-- **Technical SEO** — title and meta-description length, exactly one H1, heading-order jumps, canonical, environment-aware `noindex` (required on staging, forbidden on production), viewport/lang/charset, Open Graph tags, favicon, and JSON-LD structured data (presence + valid JSON).
+- **Technical SEO** — title and meta-description length, exactly one H1, heading-order jumps, canonical, environment-aware `noindex` (required on staging, forbidden on production), viewport/lang/charset, Open Graph tags, favicon, and JSON-LD structured data (presence + valid JSON). **`report.html`** includes a **Technical SEO** snapshot; Critical/High/Medium findings use **See Proof** popups (no full-page image in the report).
 - **Accessibility** — axe-core scan against WCAG 2.0/2.1 A & AA (contrast, labels, alt text, link/button names, ARIA, heading order, …), with the offending elements.
 - **Performance / Core Web Vitals** — LCP, CLS, TTFB, FCP, total page weight, request count, render-blocking scripts/styles, and main-thread long tasks, measured in the live session.
 - **Runtime errors** — JavaScript console/page errors and failed resource requests (scripts, CSS, fonts, APIs).
@@ -107,7 +107,7 @@ npx playwright install chromium   # one-time browser download
 
 Each run writes a timestamped folder under `qa-output/<project>/<timestamp>/`:
 
-- `report.md` / **`report.html`** — automated findings (HTML is styled for sharing; open in a browser).
+- `report.md` / **`report.html`** — automated findings (HTML is styled for sharing; **See Proof** popups for Critical/High/Medium; keep the page folder next to the HTML).
 - **`qa-review.html`** — same layout, merges `ai-findings.json` when present (`npm run review-html -- <folder>` after Claude adds AI findings).
 - `findings.json` — the same findings as structured data (for tickets or automation).
 - `diff.json` — the regression diff against the previous run (or `--baseline`).

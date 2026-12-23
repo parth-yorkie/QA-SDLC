@@ -12,6 +12,8 @@ export interface Finding {
   actual?: string;
   evidence?: string[];
   recommendation: string;
+  /** Path to proof PNG, relative to the QA run folder (see proofs in HTML). */
+  proofImage?: string;
 }
 
 export interface NetworkEntry {

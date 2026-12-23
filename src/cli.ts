@@ -17,6 +17,7 @@ import { checkRuntime } from './checkers/runtime.js';
 import { checkWpHygiene } from './checkers/wphygiene.js';
 import { countBySeverity, renderMarkdown, verdictFor, type PageResult } from './report.js';
 import { buildReviewHtml } from './review-html.js';
+import { captureFindingProofs } from './proof-capture.js';
 import { diffRuns, findPreviousRun, loadRun, type RunDiff } from './diff.js';
 import { SEVERITY_ORDER, type CheckResult, type Finding } from './types.js';
 
@@ -76,6 +77,12 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
           return { id: `${prefix}-${String(counters[prefix]).padStart(3, '0')}`, ...f };
         });
 
+      const proofMap = await captureFindingProofs(browser, config, page, pageDir, outDir, findings, capture.screenshot);
+      for (const f of findings) {
+        const proof = proofMap[f.id];
+        if (proof) f.proofImage = proof;
+      }
+
       const counts = countBySeverity(findings);
       const tracking = checks[2];
       results.push({
@@ -90,6 +97,9 @@ export async function run(options: { config: ProjectConfig; page?: string; heade
         consoleErrors: capture.consoleErrors,
         responsiveSummary: capture.responsive.map((s) => `${s.width}px ${s.scrollWidth > s.innerWidth + 2 ? '⚠️ overflow' : 'ok'}`).join(', '),
         perfSummary: perfSummary(capture.perf),
+        seo: capture.seo,
+        headings: capture.headings,
+        environment: config.environment,
       });
       // Artifacts for the Claude judgment skills to read (DOM, text, links, images, network).
       const { screenshot, ...captureData } = capture;

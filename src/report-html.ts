@@ -2,6 +2,7 @@ import { relative } from 'node:path';
 import { SEVERITY_ORDER, type Finding, type Severity, type TrackerHit } from './types.js';
 import type { RunDiff } from './diff.js';
 import type { PageResult, Verdict } from './report.js';
+import { buildSeoSnapshot, type SeoSnapshotStatus } from './seo-snapshot.js';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -26,7 +27,9 @@ function severityBadge(sev: Severity) {
   return `<span class="badge" style="background:${s.bg};color:${s.fg}">${s.label}</span>`;
 }
 
-function findingCard(f: Finding): string {
+const PROOF_SEVERITIES = new Set<Severity>(['critical', 'high', 'medium']);
+
+function findingCard(f: Finding, pageScreenshotRel?: string): string {
   const rows: string[] = [];
   if (f.location?.selector) rows.push(`<tr><th>Element</th><td><code>${esc(f.location.selector)}</code></td></tr>`);
   if (f.location?.url) rows.push(`<tr><th>URL</th><td><a href="${esc(f.location.url)}">${esc(f.location.url)}</a></td></tr>`);
@@ -35,8 +38,14 @@ function findingCard(f: Finding): string {
   if (f.evidence?.length) rows.push(`<tr><th>Also at</th><td>${f.evidence.map((e) => `<code>${esc(e)}</code>`).join(' ')}</td></tr>`);
   rows.push(`<tr><th>Fix</th><td>${esc(f.recommendation)}</td></tr>`);
 
+  const proofSrc = f.proofImage ?? (PROOF_SEVERITIES.has(f.severity) ? pageScreenshotRel : undefined);
+  const proofBtn =
+    proofSrc && PROOF_SEVERITIES.has(f.severity)
+      ? ` <button type="button" class="proof-link" data-proof-src="${esc(proofSrc)}" data-proof-label="${esc(`${f.id} · ${f.title}`)}">See Proof</button>`
+      : '';
+
   return `<article class="finding ${f.severity}">
-    <header><span class="fid">${esc(f.id)}</span> ${severityBadge(f.severity)}
+    <header><span class="fid">${esc(f.id)}</span> ${severityBadge(f.severity)}${proofBtn}
     <h4>${esc(f.title)}</h4></header>
     <table class="kv">${rows.join('')}</table>
   </article>`;
@@ -72,6 +81,41 @@ function renderDiffHtml(diff: RunDiff | null | undefined): string {
     </div>
     ${changes}
   </section>`;
+}
+
+const SNAPSHOT_STYLE: Record<SeoSnapshotStatus, { dot: string; label: string }> = {
+  ok: { dot: '#16a34a', label: 'OK' },
+  warn: { dot: '#d97706', label: 'Review' },
+  fail: { dot: '#dc2626', label: 'Issue' },
+};
+
+function renderSeoSnapshotHtml(r: PageResult): string {
+  if (!r.seo) {
+    return '<p class="muted">SEO snapshot unavailable — re-run <code>wp-qa</code> to populate.</p>';
+  }
+  const rows = buildSeoSnapshot(r.seo, r.environment ?? 'production', r.headings ?? [], r.findings.filter((f) => f.checker === 'seo'));
+  const body = rows
+    .map((row) => {
+      const s = SNAPSHOT_STYLE[row.status];
+      return `<tr class="seo-${row.status}">
+        <td><span class="status-dot" style="background:${s.dot}" title="${s.label}"></span> ${esc(row.label)}</td>
+        <td>${esc(row.detail)}</td>
+      </tr>`;
+    })
+    .join('');
+  const titlePreview = r.seo.title ? esc(r.seo.title) : '—';
+  const metaPreview = r.seo.metaDescription
+    ? esc(r.seo.metaDescription.length > 120 ? `${r.seo.metaDescription.slice(0, 117)}…` : r.seo.metaDescription)
+    : '—';
+  return `<div class="seo-snapshot">
+    <table class="data seo-table"><thead><tr><th>Check</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>
+    <details class="seo-raw"><summary>Title &amp; meta preview</summary>
+      <p class="small"><strong>Title:</strong> ${titlePreview}</p>
+      <p class="small"><strong>Meta:</strong> ${metaPreview}</p>
+      ${r.seo.canonical ? `<p class="small"><strong>Canonical:</strong> <a href="${esc(r.seo.canonical)}">${esc(r.seo.canonical)}</a></p>` : ''}
+    </details>
+    <p class="muted small">Technical SEO only. Content, AEO/GEO, and robots.txt are covered by the <code>wp-qa</code> AI review.</p>
+  </div>`;
 }
 
 function trackingTable(trackers: TrackerHit[], other: string[]): string {
@@ -120,8 +164,7 @@ export function renderHtml(opts: HtmlReportOptions): string {
       if (r.error) {
         return `<section class="page-panel" id="page-${anchor}"><h2>${esc(r.name)}</h2><p class="error">${esc(r.error)}</p></section>`;
       }
-      const shot = r.screenshot ? relative(outDir, r.screenshot).replace(/\\/g, '/') : '';
-      const shotHtml = shot ? `<figure class="shot"><img src="${esc(shot)}" alt="Full page screenshot" loading="lazy" /></figure>` : '';
+      const pageScreenshotRel = r.screenshot ? relative(outDir, r.screenshot).replace(/\\/g, '/') : '';
       const meta: string[] = [];
       if (r.responsiveSummary) meta.push(`<li><strong>Responsive:</strong> ${esc(r.responsiveSummary)}</li>`);
       if (r.perfSummary) meta.push(`<li><strong>Core Web Vitals:</strong> ${esc(r.perfSummary)}</li>`);
@@ -134,7 +177,7 @@ export function renderHtml(opts: HtmlReportOptions): string {
           const group = r.findings.filter((f) => f.severity === sev);
           if (!group.length) continue;
           findingsHtml += `<h3 class="sev-head ${sev}">${SEV_STYLE[sev].label} <span>(${group.length})</span></h3>`;
-          findingsHtml += `<div class="findings">${group.map(findingCard).join('')}</div>`;
+          findingsHtml += `<div class="findings">${group.map((f) => findingCard(f, pageScreenshotRel)).join('')}</div>`;
         }
       }
 
@@ -153,7 +196,8 @@ export function renderHtml(opts: HtmlReportOptions): string {
         </div>
         <p class="url"><a href="${esc(r.url)}">${esc(r.url)}</a></p>
         ${metaHtml}
-        ${shotHtml}
+        <h3>Technical SEO</h3>
+        ${renderSeoSnapshotHtml(r)}
         <h3>Findings</h3>
         ${findingsHtml}
         <h3>Tracking &amp; third-party</h3>
@@ -246,8 +290,21 @@ export function renderHtml(opts: HtmlReportOptions): string {
     .url { margin: .35rem 0 1rem; }
     .url a { color: var(--accent); word-break: break-all; }
     .meta { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--muted); font-size: .9rem; }
-    .shot { margin: 0 0 1.25rem; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-    .shot img { display: block; width: 100%; height: auto; }
+    button.proof-link {
+      margin-left: .5rem;
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .03em;
+      padding: .2rem .55rem;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      background: #eff6ff;
+      color: var(--accent);
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    button.proof-link:hover { background: #dbeafe; }
     .sev-head { margin: 1.25rem 0 .5rem; font-size: 1rem; }
     .sev-head span { color: var(--muted); font-weight: 400; }
     .findings { display: grid; gap: .75rem; }
@@ -273,11 +330,77 @@ export function renderHtml(opts: HtmlReportOptions): string {
     .small { font-size: .85rem; }
     .error { color: #b91c1c; font-weight: 600; }
     .console { font-size: .85rem; }
+    .seo-snapshot { margin-bottom: 1.25rem; }
+    table.seo-table td:first-child { width: 11rem; font-weight: 600; white-space: nowrap; }
+    .status-dot {
+      display: inline-block;
+      width: .55rem;
+      height: .55rem;
+      border-radius: 50%;
+      margin-right: .35rem;
+      vertical-align: middle;
+    }
+    tr.seo-fail td { background: #fef2f2; }
+    tr.seo-warn td { background: #fffbeb; }
+    details.seo-raw { margin-top: .75rem; font-size: .9rem; }
+    details.seo-raw summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+    .proof-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background: rgba(15, 23, 42, .72);
+      backdrop-filter: blur(4px);
+    }
+    .proof-overlay.open { display: flex; }
+    .proof-dialog {
+      position: relative;
+      max-width: min(96vw, 1100px);
+      max-height: 92vh;
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: 0 24px 48px rgba(0,0,0,.35);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .proof-dialog header {
+      padding: .85rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      font-weight: 600;
+      font-size: .9rem;
+      padding-right: 3rem;
+    }
+    .proof-dialog img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(92vh - 4rem);
+      object-fit: contain;
+      background: #0f172a;
+    }
+    .proof-close {
+      position: absolute;
+      top: .5rem;
+      right: .65rem;
+      width: 2rem;
+      height: 2rem;
+      border: none;
+      border-radius: 8px;
+      background: var(--bg);
+      font-size: 1.35rem;
+      line-height: 1;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .proof-close:hover { background: var(--border); }
     footer { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 2rem; }
     @media print {
       body { background: #fff; }
       .page-panel, .panel, header.hero { box-shadow: none; break-inside: avoid; }
-      .shot { max-height: 400px; overflow: hidden; }
+      .proof-overlay { display: none !important; }
     }
   </style>
 </head>
@@ -298,8 +421,46 @@ export function renderHtml(opts: HtmlReportOptions): string {
     </section>
     ${renderDiffHtml(diff)}
     ${pagesHtml}
-    <footer>Generated by wp-qa-agent · Share this file; open locally with screenshots in the same folder structure.</footer>
+    <footer>Generated by wp-qa-agent · Keep this HTML file in the same folder as the <code>home/</code> (page) artifacts so proof images load.</footer>
   </div>
+  <div class="proof-overlay" id="proof-overlay" role="dialog" aria-modal="true" aria-label="Finding proof">
+    <div class="proof-dialog">
+      <button type="button" class="proof-close" id="proof-close" aria-label="Close">×</button>
+      <header id="proof-title"></header>
+      <img id="proof-img" alt="" />
+    </div>
+  </div>
+  <script>
+    (function () {
+      var overlay = document.getElementById('proof-overlay');
+      var img = document.getElementById('proof-img');
+      var title = document.getElementById('proof-title');
+      var close = document.getElementById('proof-close');
+      if (!overlay || !img || !title || !close) return;
+      function openProof(src, label) {
+        img.src = src;
+        img.alt = label;
+        title.textContent = label;
+        overlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      }
+      function shut() {
+        overlay.classList.remove('open');
+        img.removeAttribute('src');
+        document.body.style.overflow = '';
+      }
+      document.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.classList && t.classList.contains('proof-link')) {
+          e.preventDefault();
+          openProof(t.getAttribute('data-proof-src'), t.getAttribute('data-proof-label') || 'Proof');
+        }
+      });
+      close.addEventListener('click', shut);
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) shut(); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+    })();
+  </script>
 </body>
 </html>`;
 }

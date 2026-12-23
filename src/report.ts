@@ -1,5 +1,7 @@
-import { relative } from 'node:path';
-import { SEVERITY_ORDER, type Finding, type Severity, type TrackerHit } from './types.js';
+import { dirname, relative } from 'node:path';
+import { SEVERITY_ORDER, type Finding, type HeadingInfo, type SeoData, type Severity, type TrackerHit } from './types.js';
+import type { ProjectConfig } from './config.js';
+import { buildSeoSnapshot } from './seo-snapshot.js';
 import type { RunDiff } from './diff.js';
 
 export type Verdict = 'PASS' | 'PASS WITH ISSUES' | 'FAIL';
@@ -16,6 +18,9 @@ export interface PageResult {
   consoleErrors: string[];
   responsiveSummary?: string;
   perfSummary?: string;
+  seo?: SeoData;
+  headings?: HeadingInfo[];
+  environment?: ProjectConfig['environment'];
   error?: string;
 }
 
@@ -51,9 +56,21 @@ export function renderMarkdown(project: string, results: PageResult[], outDir: s
       lines.push(`**The page could not be checked:** ${r.error}`, '');
       continue;
     }
-    lines.push(`Screenshot: \`${relative(outDir, r.screenshot)}\``, '');
+    if (r.screenshot) {
+      const pageFolder = dirname(relative(outDir, r.screenshot));
+      lines.push(`Proof (HTML **See Proof** popup): \`${pageFolder}/proofs/\` · full-page fallback \`${relative(outDir, r.screenshot)}\``, '');
+    }
     if (r.responsiveSummary) lines.push(`Responsive breakpoints tested: ${r.responsiveSummary}`, '');
     if (r.perfSummary) lines.push(`Core Web Vitals: ${r.perfSummary}`, '');
+
+    if (r.seo) {
+      const snap = buildSeoSnapshot(r.seo, r.environment ?? 'production', r.headings ?? [], r.findings.filter((f) => f.checker === 'seo'));
+      const icon = (s: string) => (s === 'ok' ? '✅' : s === 'warn' ? '⚠️' : '❌');
+      lines.push('### Technical SEO snapshot', '');
+      lines.push('| Check | Status |', '|---|---|');
+      for (const row of snap) lines.push(`| ${row.label} | ${icon(row.status)} ${row.detail} |`);
+      lines.push('', '_Content, AEO/GEO, and robots.txt: use the wp-qa AI review._', '');
+    }
 
     if (r.findings.length === 0) lines.push('No issues found by the automated checks.', '');
     for (const severity of SEVERITY_ORDER) {
